@@ -18,6 +18,8 @@ STARTUP_IMPORTS = (
     ("rich", "rich", "print"),
     ("cryptography", "cryptography.hazmat.bindings._rust", "openssl"),
     ("PyJWT", "jwt", "encode"),
+    ("pydantic-core", "pydantic_core._pydantic_core", "SchemaValidator"),
+    ("pydantic", "pydantic", "BaseModel"),
 )
 
 # What a rebuild takes beyond merging the image's uv cache onto the data volume: the generation
@@ -30,17 +32,36 @@ def validate_environment(python: Path | list[str], *, env: dict, cwd: Path) -> N
     """Run startup import checks in the candidate, never the repairing process.
 
     *python* is the candidate's interpreter or its argv prefix (``venv_command``)."""
+    import tomllib
+
+    from packaging.requirements import Requirement
+    from packaging.utils import canonicalize_name
+    from pm.workspace import _target_environment
+
+    command = [str(python), "-I"] if isinstance(python, (str, Path)) else [*python]
+    # PM owns packaging. A minimal or damaged candidate may not have it, but its
+    # interpreter determines which conditional dependencies the lock installs.
+    checked = {canonicalize_name(name): name for name, _, _ in STARTUP_IMPORTS}
+    try:
+        project = tomllib.loads((cwd / "pyproject.toml").read_text(encoding="utf-8-sig"))["project"]
+        required = set()
+        for spec in project.get("dependencies", []):
+            req = Requirement(spec)
+            name = checked.get(canonicalize_name(req.name))
+            if name and (req.marker is None or req.marker.evaluate(_target_environment(Path(command[0])))):
+                required.add(name)
+    except (KeyError, ValueError, OSError, subprocess.SubprocessError) as exc:
+        raise InstallError("venv", f"startup validation failed: {exc}") from exc
+
     script = (
-        "import importlib, importlib.metadata, pathlib, re, tomllib\n"
-        "project = tomllib.loads(pathlib.Path('pyproject.toml').read_text(encoding='utf-8-sig'))['project']\n"
-        "required = {re.split(r'[\\[<>=!~; @]', dep, 1)[0].lower().replace('_', '-')\n"
-        "            for dep in project.get('dependencies', [])}\n"
+        "import importlib, importlib.metadata, pathlib\n"
+        f"required = {sorted(required)!r}\n"
         f"checks = {STARTUP_IMPORTS!r}\n"
         "for distribution, module, attribute in checks:\n"
         "    try:\n"
         "        importlib.metadata.distribution(distribution)\n"
         "    except importlib.metadata.PackageNotFoundError:\n"
-        "        if distribution.lower().replace('_', '-') in required:\n"
+        "        if distribution in required:\n"
         "            raise\n"
         "        continue\n"
         "    loaded = importlib.import_module(module)\n"
@@ -49,7 +70,6 @@ def validate_environment(python: Path | list[str], *, env: dict, cwd: Path) -> N
         "        bundle = pathlib.Path(loaded.where())\n"
         "        assert bundle.is_file() and bundle.stat().st_size >= 1024, 'CA bundle is missing'\n"
     )
-    command = [str(python), "-I"] if isinstance(python, (str, Path)) else [*python]
     result = subprocess.run([*command, "-c", script], cwd=cwd, env=env,
                             capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=60, check=False)
     if result.returncode:
