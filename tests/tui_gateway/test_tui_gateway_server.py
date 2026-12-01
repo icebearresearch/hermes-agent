@@ -26,7 +26,7 @@ from tests.fixtures.storage_holder import raw_holder
 from tests.fixtures.storage_read import conversation, transcript_rows
 from tests.fixtures.storage_seed import seed_messages, seed_session
 from tests.gateway.fixtures.storage_handles import close_storage_handles, storage_handle
-from tools import async_delegation as ad
+from agent.subagents import background as ad
 from tui_gateway import server
 from tui_gateway.transport import bind_transport, reset_transport
 
@@ -3232,7 +3232,7 @@ def test_command_dispatch_reviews_staged_skill_writes(tmp_path, monkeypatch):
     # review command into the routing refusal, stranding staged writes with no surface
     # left. The review slice (pending/approve/reject/diff/approval) must answer; the
     # CLI-hub mutations must keep refusing.
-    from tools import write_approval as wa
+    from approval import write_approval as wa
 
     home = tmp_path / "home"
     home.mkdir()
@@ -3289,7 +3289,7 @@ def test_command_dispatch_skills_gate_off_answers_instead_of_refusing(tmp_path, 
 def test_command_dispatch_memory_pending_reviews_staged_writes(tmp_path, monkeypatch):
     # Same fallback for /memory (#118812): the store must resolve under the session's
     # profile home, applying the write on approve instead of dropping it.
-    from tools import write_approval as wa
+    from approval import write_approval as wa
 
     home = tmp_path / "home"
     home.mkdir()
@@ -3931,7 +3931,7 @@ def test_session_resume_profile_uses_profile_db_cwd(monkeypatch, tmp_path):
         lambda _agent, session=None: {"cwd": session.get("cwd") if session else ""},
     )
 
-    from tools import approval
+    from approval import gate as approval
 
     monkeypatch.setattr(approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(approval, "load_permanent_allowlist", lambda: None)
@@ -5301,7 +5301,7 @@ def test_ws_orphan_reap_reschedules_while_mid_turn_then_reaps(monkeypatch):
 
 
 def test_ws_orphan_reap_waits_for_active_delegation_then_reaps(monkeypatch):
-    from tools import async_delegation
+    from agent.subagents import background as async_delegation
 
     callbacks = []
     torn_down = []
@@ -5356,7 +5356,7 @@ def test_ws_orphan_reap_waits_for_active_delegation_then_reaps(monkeypatch):
 
 
 def test_ws_orphan_reap_retries_when_delegation_lookup_fails(monkeypatch):
-    from tools import async_delegation
+    from agent.subagents import background as async_delegation
 
     callbacks = []
     torn_down = []
@@ -6110,7 +6110,7 @@ def test_init_session_fires_reset_hook(monkeypatch):
         lambda event, session_id, *_args: hooks.append((event, session_id)),
     )
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(_approval, "load_permanent_allowlist", lambda: None)
@@ -7686,7 +7686,7 @@ def test_run_prompt_submit_binds_exact_steer_authority_and_resets_contextvars(
     monkeypatch, tmp_path
 ):
     """The turn thread commissions children with this session generation only."""
-    from tools.delegate_tool import _capture_gateway_steer_authority
+    from agent.subagents.spawn import _capture_gateway_steer_authority
     from tui_gateway.transport import (
         bind_transport,
         current_transport,
@@ -8564,7 +8564,7 @@ def test_session_create_drops_pending_title_on_valueerror(monkeypatch):
 
 
 def test_config_set_yolo_toggles_session_scope():
-    from tools.approval import clear_session, is_session_yolo_enabled
+    from approval.gate import clear_session, is_session_yolo_enabled
 
     server._sessions["sid"] = _session()
     try:
@@ -8667,7 +8667,7 @@ def test_config_get_approval_mode_fails_safe_to_manual_for_invalid_explicit_valu
 
     monkeypatch.setattr(server, "_hermes_home", tmp_path)
     # _load_approval_mode delegates to the canonical resolver in
-    # tools.approval, which reads via hermes_cli.config.load_config —
+    # approval.gate, which reads via hermes_cli.config.load_config —
     # that path resolves HERMES_HOME from the environment, not
     # server._hermes_home.
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
@@ -8706,7 +8706,7 @@ def test_config_set_approval_mode_persists_three_way_value_and_emits_live_status
     monkeypatch.setattr(server, "_hermes_home", tmp_path)
     # config.set writes via server._hermes_home, but the post-write
     # session.info emit resolves the effective mode through the canonical
-    # tools.approval resolver (load_config → env HERMES_HOME).
+    # approval.gate resolver (load_config → env HERMES_HOME).
     monkeypatch.setenv("HERMES_HOME", str(tmp_path))
     emitted = []
     monkeypatch.setattr(server, "_emit", lambda *args: emitted.append(args))
@@ -11434,7 +11434,7 @@ def test_slash_exec_r7_read_commands_use_metadata_mirror_flag_on(monkeypatch):
 
 
 def test_prompt_submit_sets_approval_session_key(monkeypatch):
-    from tools.approval import get_current_session_key
+    from approval.gate import get_current_session_key
 
     captured = {}
 
@@ -15287,7 +15287,7 @@ def test_session_create_close_race_does_not_orphan_resources(monkeypatch):
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: None)
 
     # Shim register/unregister to observe leaks
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(
         _approval,
@@ -15405,7 +15405,7 @@ def test_session_create_no_race_keeps_worker_alive(monkeypatch):
     monkeypatch.setattr(server, "_wire_callbacks", lambda _sid: None)
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: None)
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(
@@ -15553,7 +15553,7 @@ def test_session_create_continues_when_state_db_is_unavailable(monkeypatch):
     monkeypatch.setattr(server, "_wire_callbacks", lambda _sid: None)
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: emits.append(a))
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(_approval, "load_permanent_allowlist", lambda: None)
@@ -16284,7 +16284,7 @@ def test_session_create_persists_seeded_branch_child(monkeypatch):
     monkeypatch.setattr(server, "_wire_callbacks", lambda _sid: None)
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: None)
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(_approval, "load_permanent_allowlist", lambda: None)
@@ -16411,7 +16411,7 @@ def test_session_create_branch_seed_failure_does_not_break_create(monkeypatch):
     monkeypatch.setattr(server, "_wire_callbacks", lambda _sid: None)
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: None)
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(_approval, "load_permanent_allowlist", lambda: None)
@@ -16483,7 +16483,7 @@ def test_session_create_seed_failure_after_row_compensates(monkeypatch):
     monkeypatch.setattr(server, "_wire_callbacks", lambda _sid: None)
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: None)
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(_approval, "load_permanent_allowlist", lambda: None)
@@ -16543,7 +16543,7 @@ def test_session_create_seed_disk_full_keeps_row_for_retry(monkeypatch):
     monkeypatch.setattr(server, "_wire_callbacks", lambda _sid: None)
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: None)
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(_approval, "load_permanent_allowlist", lambda: None)
@@ -16602,7 +16602,7 @@ def test_session_create_without_parent_still_defers_row(monkeypatch):
     monkeypatch.setattr(server, "_wire_callbacks", lambda _sid: None)
     monkeypatch.setattr(server, "_emit", lambda *a, **kw: None)
 
-    import tools.approval as _approval
+    import approval.gate as _approval
 
     monkeypatch.setattr(_approval, "register_gateway_notify", lambda key, cb: None)
     monkeypatch.setattr(_approval, "load_permanent_allowlist", lambda: None)
@@ -18666,7 +18666,7 @@ def test_close_session_by_id_is_idempotent_and_full(monkeypatch):
 
     monkeypatch.setattr(server, "_finalize_session", _fake_finalize)
     monkeypatch.setattr(
-        "tools.approval.unregister_gateway_notify",
+        "approval.gate.unregister_gateway_notify",
         lambda key: calls.__setitem__("unreg", calls["unreg"] + 1), raising=False,
     )
     server._sessions["sid-1"] = {"session_key": "k1", "agent": A(), "slash_worker": W()}
@@ -19112,7 +19112,7 @@ def test_reap_idle_sessions_logs_trim_failure(monkeypatch, caplog):
 
 
 def test_ttl_reaper_spares_session_with_active_delegation(monkeypatch):
-    from tools import async_delegation
+    from agent.subagents import background as async_delegation
 
     closed = []
     delegation_id = "deleg_ttl_reaper_test"
@@ -19143,7 +19143,7 @@ def test_ttl_reaper_spares_session_with_active_delegation(monkeypatch):
 
 
 def test_lru_reaper_spares_active_delegation_and_evicts_idle_peer(monkeypatch):
-    from tools import async_delegation
+    from agent.subagents import background as async_delegation
 
     closed = []
     delegation_id = "deleg_lru_reaper_test"
@@ -19621,7 +19621,7 @@ def test_subscription_upgrade_requires_action_surfaces_recovery(monkeypatch):
     assert res["idempotency_key"]  # minted when the caller omits one
 # ── _get_usage active_subagents (TUI status-bar ⛓ indicator) ──────────────
 # Mirrors the classic CLI status bar: _get_usage embeds a live count of
-# background/async subagents from tools.async_delegation.active_count() so the
+# background/async subagents from agent.subagents.background.active_count() so the
 # Ink status bar can render ⛓ N. Source of truth is the same registry the CLI
 # reads; the field rides the existing per-update `usage` payload.
 
@@ -19679,7 +19679,7 @@ def test_get_usage_perf_readouts_guard_negative_latency():
 
 
 def test_get_usage_includes_active_subagents(monkeypatch):
-    import tools.async_delegation as ad_mod
+    import agent.subagents.background as ad_mod
     monkeypatch.setattr(ad_mod, "active_count", lambda: 4)
     usage = server._get_usage(_BareAgent())
     assert usage["active_subagents"] == 4
@@ -19687,7 +19687,7 @@ def test_get_usage_includes_active_subagents(monkeypatch):
 
 def test_get_usage_safe_when_active_count_raises(monkeypatch):
     """A raising active_count() must not break the usage payload."""
-    import tools.async_delegation as ad_mod
+    import agent.subagents.background as ad_mod
 
     def _boom():
         raise RuntimeError("boom")
@@ -20391,7 +20391,7 @@ def test_clarify_callback_uses_configured_timeout(monkeypatch):
 def test_clarify_timeout_seconds_maps_non_positive_to_unlimited(monkeypatch, configured, expected):
     """A ``<= 0`` clarify timeout means unlimited and reaches the server request as None
     (wait(None) waits forever) rather than an immediate wait(0) skip."""
-    monkeypatch.setattr("tools.clarify_gateway.get_clarify_timeout", lambda: configured)
+    monkeypatch.setattr("approval.clarify_gateway.get_clarify_timeout", lambda: configured)
 
     assert server._clarify_timeout_seconds() == expected
 

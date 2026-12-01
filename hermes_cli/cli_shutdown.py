@@ -91,7 +91,7 @@ def _arm_exit_watchdog(timeout_s: float | None = None, *, from_signal: bool = Fa
         _flush_logging_and_stdio()
         # os._exit skips cleanup: a foreground command in its own process group would outlive us.
         with suppress(Exception):
-            from tools.environments.base import kill_live_foreground_processes
+            from terminal_backends.environment import kill_live_foreground_processes
             kill_live_foreground_processes(now=True)
         os._exit(0)
 
@@ -131,7 +131,7 @@ def _stop_cli_wake_word() -> None:
 
 
 def _interrupt_async_delegations() -> None:
-    from tools.async_delegation import interrupt_all
+    from agent.subagents.background import interrupt_all
     interrupt_all(reason="CLI shutdown")
 
 
