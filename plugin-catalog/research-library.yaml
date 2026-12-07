@@ -1,0 +1,26 @@
+name: research-library
+repo: https://github.com/icebearresearch/hermes-research-library
+sha: "d376fd142bbac35cd6ebf3ed315818b475b5efcc"
+description: Find arXiv papers, organize a local library, save summaries, and answer questions with PDF page citations.
+maintainer: icebearresearch
+tier: community
+category: tools
+requires_hermes: ">=0.23.6"
+version: "0.6.1"
+docs_url: https://github.com/icebearresearch/hermes-research-library/blob/d376fd142bbac35cd6ebf3ed315818b475b5efcc/README.md
+capabilities:
+  provides_tools:
+    - research_search
+    - research_save
+    - research_list
+    - research_set_status
+    - research_update_tags
+    - research_export_markdown
+    - research_prepare_summary
+    - research_save_summary
+    - research_read_pdf
+    - research_ask_paper
+    - research_read_pdf_page
+  provides_hooks: []
+  provides_middleware: []
+  requires_env: []
